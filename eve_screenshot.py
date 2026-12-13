@@ -9,6 +9,7 @@ EVE Online 客户端定时截图工具
   3. 设定间隔秒数，自动循环截图
   4. 按角色名分文件夹保存
   5. 使用 PrintWindow + PW_RENDERFULLCONTENT，窗口在后台/被遮挡时同样可截
+  6. 自动清理：按保留时长（小时）和每角色文件夹容量上限（GB）删除旧截图
 """
 
 import ctypes
@@ -227,6 +228,67 @@ def make_app_icon(size=256):
     return img
 
 
+IMG_EXTS = (".png", ".jpg", ".jpeg")
+
+
+def cleanup_folder(folder, keep_hours=0.0, max_gb=0.0, log_cb=None):
+    """按时间与容量清理单个角色文件夹，返回 (删除数, 释放字节数)。"""
+    try:
+        files = []
+        for fn in os.listdir(folder):
+            if not fn.lower().endswith(IMG_EXTS):
+                continue
+            p = os.path.join(folder, fn)
+            if not os.path.isfile(p):
+                continue
+            try:
+                st = os.stat(p)
+                files.append((st.st_mtime, st.st_size, p))
+            except OSError:
+                continue
+    except OSError:
+        return 0, 0
+    if not files:
+        return 0, 0
+
+    files.sort()                # 按修改时间升序，最旧在前
+    doomed = set()
+    now = time.time()
+
+    # 规则1：超过保留时长的删除
+    if keep_hours > 0:
+        cutoff = now - keep_hours * 3600.0
+        for mt, _, p in files:
+            if mt < cutoff:
+                doomed.add(p)
+
+    # 规则2：超过容量上限，从最旧的开始删
+    if max_gb > 0:
+        limit = max_gb * (1024 ** 3)
+        total = sum(sz for mt, sz, p in files if p not in doomed)
+        if total > limit:
+            for mt, sz, p in files:
+                if total <= limit:
+                    break
+                if p in doomed:
+                    continue
+                doomed.add(p)
+                total -= sz
+
+    deleted, freed = 0, 0
+    for mt, sz, p in files:
+        if p not in doomed:
+            continue
+        try:
+            os.remove(p)
+            deleted += 1
+            freed += sz
+        except OSError as e:
+            if log_cb:
+                log_cb(f"✗ 清理失败 {os.path.basename(p)}：{e}", "err")
+    return deleted, freed
+
+
 # --------------------------------------------------------------------------
 # 后台截图引擎
 # --------------------------------------------------------------------------
@@ -241,6 +303,8 @@ class ShotEngine:
         self.outdir = os.path.join(APP_DIR, "screenshots")
         self.fmt = "PNG"
         self.client_only = True
+        self.keep_hours = 0.0     # 0 = 不按时间清理
+        self.max_gb = 0.0         # 0 = 不按容量清理
         self.targets = []           # [(hwnd, name)]
         self.count = 0
 
@@ -248,7 +312,8 @@ class ShotEngine:
     def running(self):
         return self._thread is not None and self._thread.is_alive()
 
-    def start(self, targets, interval, outdir, fmt, client_only):
+    def start(self, targets, interval, outdir, fmt, client_only,
+              keep_hours=0.0, max_gb=0.0):
         if self.running:
             return
         self.targets = list(targets)
@@ -256,6 +321,8 @@ class ShotEngine:
         self.outdir = outdir
         self.fmt = fmt
         self.client_only = client_only
+        self.keep_hours = keep_hours
+        self.max_gb = max_gb
         self.count = 0
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -322,6 +389,26 @@ class ShotEngine:
                               "warn" if warn else "ok")
                 except Exception as e:
                     self._log(f"✗ {name}：{e}", "err")
+            self._cleanup_all()
+
+    def _cleanup_all(self):
+        """每轮截图后按时间/容量规则清理所有角色文件夹。"""
+        if self.keep_hours <= 0 and self.max_gb <= 0:
+            return
+        try:
+            subdirs = [os.path.join(self.outdir, d)
+                       for d in os.listdir(self.outdir)]
+        except OSError:
+            return
+        for folder in subdirs:
+            if not os.path.isdir(folder):
+                continue
+            n, freed = cleanup_folder(folder, self.keep_hours, self.max_gb,
+                                      log_cb=self._log)
+            if n:
+                name = os.path.basename(folder)
+                self._log(f"− {name}：清理 {n} 张，"
+                          f"释放 {freed / (1024 ** 2):.1f} MB", "warn")
 
 
 # --------------------------------------------------------------------------
@@ -490,6 +577,31 @@ class App:
                        selectcolor=C_CARD, font=(FONT, 9), bd=0,
                        highlightthickness=0).pack(side="left", padx=(16, 0))
 
+        tk.Label(param, text="自动清理", bg=C_BG, fg=C_MUTED,
+                 font=(FONT, 9)).grid(row=3, column=0, sticky="w", pady=6)
+        row4 = tk.Frame(param, bg=C_BG)
+        row4.grid(row=3, column=1, sticky="w")
+        tk.Label(row4, text="保留最近", bg=C_BG, fg=C_TEXT,
+                 font=(FONT, 9)).pack(side="left")
+        self.var_keep_hours = tk.StringVar(value="0")
+        tk.Entry(row4, textvariable=self.var_keep_hours, width=6, bg=C_CARD,
+                 fg=C_TEXT, insertbackground=C_ACCENT, relief="flat",
+                 font=(FONT, 10), highlightthickness=1,
+                 highlightbackground=C_BORDER, justify="center",
+                 highlightcolor=C_ACCENT).pack(side="left", ipady=3, padx=4)
+        tk.Label(row4, text="小时", bg=C_BG, fg=C_MUTED,
+                 font=(FONT, 9)).pack(side="left")
+        tk.Label(row4, text="每角色上限", bg=C_BG, fg=C_TEXT,
+                 font=(FONT, 9)).pack(side="left", padx=(16, 0))
+        self.var_max_gb = tk.StringVar(value="0")
+        tk.Entry(row4, textvariable=self.var_max_gb, width=6, bg=C_CARD,
+                 fg=C_TEXT, insertbackground=C_ACCENT, relief="flat",
+                 font=(FONT, 10), highlightthickness=1,
+                 highlightbackground=C_BORDER, justify="center",
+                 highlightcolor=C_ACCENT).pack(side="left", ipady=3, padx=4)
+        tk.Label(row4, text="GB（0 = 不限制，超出删最旧）",
+                 bg=C_BG, fg=C_MUTED, font=(FONT, 9)).pack(side="left")
+
         # ---- 按钮 ----
         btns = tk.Frame(outer, bg=C_BG)
         btns.pack(fill="x", pady=(16, 0))
@@ -656,6 +768,9 @@ class App:
         if iv < 1:
             messagebox.showwarning(APP_NAME, "截图间隔不能小于 1 秒。")
             return
+        keep_hours, max_gb = self._cleanup_params()
+        if keep_hours is None:
+            return
         outdir = self.var_outdir.get().strip() or os.path.join(APP_DIR, "screenshots")
         try:
             os.makedirs(outdir, exist_ok=True)
@@ -666,10 +781,31 @@ class App:
         self.var_outdir.set(outdir)
         self.btn_start.configure(state="disabled", bg="#134e5c")
         self.engine.start(targets, iv, outdir, self.var_fmt.get(),
-                          self.var_client_only.get())
+                          self.var_client_only.get(),
+                          keep_hours=keep_hours, max_gb=max_gb)
         self.push_log(f"▶ 开始：{len(targets)} 个客户端，每 {iv:g} 秒一次", "ok")
         self.push_log(f"  保存到 {outdir}", "info")
+        rules = []
+        if keep_hours > 0:
+            rules.append(f"保留最近 {keep_hours:g} 小时")
+        if max_gb > 0:
+            rules.append(f"每角色上限 {max_gb:g} GB")
+        if rules:
+            self.push_log(f"  自动清理：{'，'.join(rules)}", "info")
         self._sync_checked()
+
+    def _cleanup_params(self):
+        """解析清理参数，非法输入弹窗并返回 (None, None)。"""
+        try:
+            keep_hours = float(self.var_keep_hours.get().strip() or "0")
+            max_gb = float(self.var_max_gb.get().strip() or "0")
+        except ValueError:
+            messagebox.showwarning(APP_NAME, "自动清理参数请填数字（0 表示不限制）。")
+            return None, None
+        if keep_hours < 0 or max_gb < 0:
+            messagebox.showwarning(APP_NAME, "自动清理参数不能为负数。")
+            return None, None
+        return keep_hours, max_gb
 
     def on_stop(self):
         if not self.engine.running:
@@ -690,6 +826,11 @@ class App:
                 os.path.join(APP_DIR, "screenshots")
             self.engine.fmt = self.var_fmt.get()
             self.engine.client_only = self.var_client_only.get()
+            keep_hours, max_gb = self._cleanup_params()
+            if keep_hours is None:
+                return
+            self.engine.keep_hours = keep_hours
+            self.engine.max_gb = max_gb
             try:
                 os.makedirs(self.engine.outdir, exist_ok=True)
             except Exception as e:
