@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 截图输出目录（运行时生成）
+screenshots/
+
+# PyInstaller 构建中间产物
+build/
+dist/
+*.spec
+
+# 可执行文件由 GitHub Actions 自动打包并发布到 Releases，
+# 不进入 Git 仓库（避免每版累积数十 MB 二进制副本）
+*.exe
+
+# 测试临时目录
+_test*/
+_selftest/
+_e2e/
+_uitest_out/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
