@@ -1,0 +1,88 @@
+name: Build & Release
+
+# 触发方式：
+#   1. 推送 tag（推荐）：git tag v1.0.0 && git push origin v1.0.0
+#   2. 手动：Actions 页面点 "Run workflow"，可留空版本号自动用时间戳
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号，例如 v1.0.0（留空则自动用日期时间）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows executable
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pillow pyinstaller
+
+      - name: Build executable
+        run: |
+          python -m PyInstaller `
+            --noconfirm --clean --onefile --windowed `
+            --icon app.ico `
+            --name "EVE-Screenshot" `
+            eve_screenshot.py
+          Get-Item dist\EVE-Screenshot.exe | Select-Object Name, Length
+
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          set -eo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V='${{ inputs.version }}'
+            if [ -z "$V" ]; then
+              V="v$(date -u +%Y.%m.%d-%H%M)"
+            fi
+          else
+            V="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${V}" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${V}"
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          files: dist/EVE-Screenshot.exe
+          draft: false
+          body: |
+            ## EVE Online 多开自动截图工具
+
+            下载下方的 `EVE-Screenshot.exe`，双击即可运行，无需安装 Python。
+
+            **使用方式**
+            1. 先启动 EVE 客户端（窗口标题需为 `EVE - 角色名`）
+            2. 打开本工具，会自动列出所有客户端，勾选需要的
+            3. 填截图间隔（秒）→ 选保存目录 → 点「开始自动截图」
+
+            截图按角色名分文件夹保存在 `<保存目录>\<角色名>\` 下。
+
+            **说明**
+            - 窗口在后台或被其他窗口遮挡时依然可以正常截图
+            - 会自动排除 EVE-O-Preview 的预览窗口
+            - 首次运行 Windows 可能提示「已保护你的电脑」，点「更多信息」→「仍要运行」
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
