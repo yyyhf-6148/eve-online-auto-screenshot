@@ -9,11 +9,13 @@ EVE Online 客户端定时截图工具
   3. 设定间隔秒数，自动循环截图
   4. 按角色名分文件夹保存
   5. 使用 PrintWindow + PW_RENDERFULLCONTENT，窗口在后台/被遮挡时同样可截
-  6. 自动清理：按保留时长（小时）和每角色文件夹容量上限（GB）删除旧截图
+  6. 自动清理（二选一）：按保留时长（小时）或每角色文件夹容量上限（GB）删旧图
+  7. 保存目录等配置写入 eve_screenshot_config.json，重启后自动恢复
 """
 
 import ctypes
 import datetime
+import json
 import os
 import queue
 import re
@@ -39,6 +41,26 @@ if getattr(sys, "frozen", False):
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
 else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+CONFIG_FILE = os.path.join(APP_DIR, "eve_screenshot_config.json")
+
+
+def load_config():
+    """读取上次的界面配置，文件缺失/损坏时返回空 dict。"""
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            cfg = json.load(f)
+            return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_config(cfg):
+    try:
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 # 配色（暗色 / EVE 风格）
 C_BG = "#0d1117"
@@ -230,6 +252,9 @@ def make_app_icon(size=256):
 
 IMG_EXTS = (".png", ".jpg", ".jpeg")
 
+# 自动清理方式（二选一）
+CLEAN_MODES = ["不清理", "按时间（小时）", "按容量（GB）"]
+
 
 def cleanup_folder(folder, keep_hours=0.0, max_gb=0.0, log_cb=None):
     """按时间与容量清理单个角色文件夹，返回 (删除数, 释放字节数)。"""
@@ -417,6 +442,7 @@ class ShotEngine:
 class App:
     def __init__(self, root):
         self.root = root
+        self.cfg = load_config()
         self.logq = queue.Queue()
         self.clients = []           # dict: hwnd, name, var, size
         self.checked = set()        # 记住勾选状态
@@ -553,7 +579,7 @@ class App:
         row2.grid(row=1, column=1, sticky="ew")
         row2.columnconfigure(0, weight=1)
         self.var_outdir = tk.StringVar(
-            value=os.path.join(APP_DIR, "screenshots"))
+            value=self.cfg.get("outdir") or os.path.join(APP_DIR, "screenshots"))
         tk.Entry(row2, textvariable=self.var_outdir, bg=C_CARD, fg=C_TEXT,
                  insertbackground=C_ACCENT, relief="flat", font=(FONT, 9),
                  highlightthickness=1, highlightbackground=C_BORDER,
@@ -581,26 +607,24 @@ class App:
                  font=(FONT, 9)).grid(row=3, column=0, sticky="w", pady=6)
         row4 = tk.Frame(param, bg=C_BG)
         row4.grid(row=3, column=1, sticky="w")
-        tk.Label(row4, text="保留最近", bg=C_BG, fg=C_TEXT,
-                 font=(FONT, 9)).pack(side="left")
-        self.var_keep_hours = tk.StringVar(value="0")
-        tk.Entry(row4, textvariable=self.var_keep_hours, width=6, bg=C_CARD,
-                 fg=C_TEXT, insertbackground=C_ACCENT, relief="flat",
-                 font=(FONT, 10), highlightthickness=1,
-                 highlightbackground=C_BORDER, justify="center",
-                 highlightcolor=C_ACCENT).pack(side="left", ipady=3, padx=4)
-        tk.Label(row4, text="小时", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).pack(side="left")
-        tk.Label(row4, text="每角色上限", bg=C_BG, fg=C_TEXT,
-                 font=(FONT, 9)).pack(side="left", padx=(16, 0))
-        self.var_max_gb = tk.StringVar(value="0")
-        tk.Entry(row4, textvariable=self.var_max_gb, width=6, bg=C_CARD,
-                 fg=C_TEXT, insertbackground=C_ACCENT, relief="flat",
-                 font=(FONT, 10), highlightthickness=1,
-                 highlightbackground=C_BORDER, justify="center",
-                 highlightcolor=C_ACCENT).pack(side="left", ipady=3, padx=4)
-        tk.Label(row4, text="GB（0 = 不限制，超出删最旧）",
-                 bg=C_BG, fg=C_MUTED, font=(FONT, 9)).pack(side="left")
+        self.var_clean_mode = tk.StringVar(value=CLEAN_MODES[0])
+        cb2 = ttk.Combobox(row4, textvariable=self.var_clean_mode,
+                           values=CLEAN_MODES, state="readonly",
+                           width=13, font=(FONT, 9))
+        cb2.pack(side="left")
+        cb2.bind("<<ComboboxSelected>>", self._on_clean_mode)
+        self.var_clean_value = tk.StringVar(value="24")
+        self.ent_clean = tk.Entry(row4, textvariable=self.var_clean_value,
+                                  width=6, bg=C_CARD, fg=C_TEXT,
+                                  insertbackground=C_ACCENT, relief="flat",
+                                  font=(FONT, 10), highlightthickness=1,
+                                  highlightbackground=C_BORDER,
+                                  justify="center",
+                                  highlightcolor=C_ACCENT)
+        self.lbl_clean_unit = tk.Label(row4, text="", bg=C_BG, fg=C_MUTED,
+                                       font=(FONT, 9))
+        self._clean_defaults = {"hours": "24", "gb": "5"}   # 记住各方式上次填的值
+        self._on_clean_mode()
 
         # ---- 按钮 ----
         btns = tk.Frame(outer, bg=C_BG)
@@ -746,6 +770,11 @@ class App:
                                     title="选择截图保存目录")
         if d:
             self.var_outdir.set(d)
+            self._save_cfg()
+
+    def _save_cfg(self):
+        self.cfg["outdir"] = self.var_outdir.get().strip()
+        save_config(self.cfg)
 
     def _targets(self):
         for c in self.clients:
@@ -779,6 +808,7 @@ class App:
             return
 
         self.var_outdir.set(outdir)
+        self._save_cfg()
         self.btn_start.configure(state="disabled", bg="#134e5c")
         self.engine.start(targets, iv, outdir, self.var_fmt.get(),
                           self.var_client_only.get(),
@@ -794,18 +824,47 @@ class App:
             self.push_log(f"  自动清理：{'，'.join(rules)}", "info")
         self._sync_checked()
 
+    def _clean_mode_key(self):
+        m = self.var_clean_mode.get()
+        if "时间" in m:
+            return "hours"
+        if "容量" in m:
+            return "gb"
+        return None
+
+    def _on_clean_mode(self, event=None):
+        """切换清理方式：记住旧方式填的值，载入新方式上次的值。"""
+        prev = getattr(self, "_clean_prev", None)
+        if prev:
+            self._clean_defaults[prev] = self.var_clean_value.get()
+        key = self._clean_mode_key()
+        self._clean_prev = key
+        if key is None:
+            self.ent_clean.pack_forget()
+            self.lbl_clean_unit.pack_forget()
+            return
+        self.var_clean_value.set(
+            self._clean_defaults.get(key, "24" if key == "hours" else "5"))
+        self.ent_clean.pack(side="left", ipady=3, padx=(8, 4))
+        self.lbl_clean_unit.configure(
+            text="小时（超时自动删除）" if key == "hours"
+            else "GB（每角色文件夹上限，超出删最旧）")
+        self.lbl_clean_unit.pack(side="left")
+
     def _cleanup_params(self):
-        """解析清理参数，非法输入弹窗并返回 (None, None)。"""
+        """解析清理参数（二选一），非法输入弹窗并返回 (None, None)。"""
+        key = self._clean_mode_key()
+        if key is None:
+            return 0.0, 0.0
         try:
-            keep_hours = float(self.var_keep_hours.get().strip() or "0")
-            max_gb = float(self.var_max_gb.get().strip() or "0")
+            v = float(self.var_clean_value.get().strip())
         except ValueError:
-            messagebox.showwarning(APP_NAME, "自动清理参数请填数字（0 表示不限制）。")
+            messagebox.showwarning(APP_NAME, "自动清理数值请填数字。")
             return None, None
-        if keep_hours < 0 or max_gb < 0:
-            messagebox.showwarning(APP_NAME, "自动清理参数不能为负数。")
+        if v <= 0:
+            messagebox.showwarning(APP_NAME, "自动清理数值必须大于 0。")
             return None, None
-        return keep_hours, max_gb
+        return (v, 0.0) if key == "hours" else (0.0, v)
 
     def on_stop(self):
         if not self.engine.running:
@@ -879,6 +938,7 @@ class App:
 
     def on_close(self):
         self.engine.stop()
+        self._save_cfg()
         try:
             self.root.destroy()
         except Exception:

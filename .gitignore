@@ -5,8 +5,9 @@ __pycache__/
 .venv/
 venv/
 
-# 截图输出目录（运行时生成）
+# 截图输出目录与界面配置（运行时生成）
 screenshots/
+eve_screenshot_config.json
 
 # PyInstaller 构建中间产物
 build/
