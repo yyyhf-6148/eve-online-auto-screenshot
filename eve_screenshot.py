@@ -11,6 +11,7 @@ EVE Online 客户端定时截图工具
   5. 使用 PrintWindow + PW_RENDERFULLCONTENT，窗口在后台/被遮挡时同样可截
   6. 自动清理（二选一）：按保留时长（小时）或每角色文件夹容量上限（GB）删旧图
   7. 保存目录等配置写入 eve_screenshot_config.json，重启后自动恢复
+  8. 游戏重开后按角色名自动重连新窗口，无需手动刷新列表
 """
 
 import ctypes
@@ -154,6 +155,14 @@ def enum_eve_windows():
 
     user32.EnumWindows(proto(_cb), 0)
     return sorted(found, key=lambda x: x[1].lower())
+
+
+def find_hwnd_by_name(name):
+    """按角色名在当前 EVE 窗口里找 hwnd，找不到返回 None。"""
+    for hwnd, n in enum_eve_windows():
+        if n == name:
+            return hwnd
+    return None
 
 
 def window_rect(hwnd):
@@ -375,19 +384,30 @@ class ShotEngine:
 
     def _shoot_all(self):
         with self._lock:
-            for hwnd, name in self.targets:
+            for i, (hwnd, name) in enumerate(self.targets):
                 if self._stop.is_set():
                     return
                 try:
                     if not user32.IsWindow(hwnd):
-                        self._log(f"✗ {name}：窗口已关闭，跳过", "err")
-                        continue
+                        # 游戏重开后 hwnd 失效，按角色名自动重连新窗口
+                        new = find_hwnd_by_name(name)
+                        if new:
+                            self.targets[i] = (new, name)
+                            hwnd = new
+                            self._log(f"↻ {name}：窗口已重连（游戏重开）", "ok")
+                        else:
+                            self._log(f"✗ {name}：窗口已关闭，跳过", "err")
+                            continue
                     # 标题可能随角色切换变化，以当前标题为准
                     n = user32.GetWindowTextLengthW(hwnd)
                     buf = ctypes.create_unicode_buffer(n + 1)
                     user32.GetWindowTextW(hwnd, buf, n + 1)
                     m = TITLE_RE.match(buf.value)
                     cur = m.group(1).strip() if m else name
+                    if cur != name:
+                        # 同窗口换了角色：更新名字，后续重连按新名字找
+                        self.targets[i] = (hwnd, cur)
+                        name = cur
 
                     minimized = bool(user32.IsIconic(hwnd))
                     img = capture_window(hwnd, self.client_only)
@@ -777,9 +797,22 @@ class App:
         save_config(self.cfg)
 
     def _targets(self):
+        """产出勾选项；hwnd 已失效（游戏重开）时按角色名自动重连。"""
+        remapped = False
         for c in self.clients:
-            if c["var"].get():
-                yield c["hwnd"], c["name"]
+            if not c["var"].get():
+                continue
+            if not user32.IsWindow(c["hwnd"]):
+                new = find_hwnd_by_name(c["name"])
+                if new:
+                    c["hwnd"] = new
+                    remapped = True
+                else:
+                    self.push_log(f"✗ {c['name']}：客户端未运行，已跳过", "err")
+                    continue
+            yield c["hwnd"], c["name"]
+        if remapped:
+            self._sync_checked()
 
     def on_start(self):
         if self.engine.running:
