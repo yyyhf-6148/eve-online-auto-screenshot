@@ -10,7 +10,7 @@ EVE Online 客户端定时截图工具
   4. 按角色名分文件夹保存
   5. 使用 PrintWindow + PW_RENDERFULLCONTENT，窗口在后台/被遮挡时同样可截
   6. 自动清理（二选一）：按保留时长（小时）或每角色文件夹容量上限（GB）删旧图
-  7. 保存目录等配置写入 eve_screenshot_config.json，重启后自动恢复
+  7. 全部设置存 %APPDATA%/EVE-Screenshot/config.json，exe 放哪都能读到
   8. 游戏重开后按角色名自动重连新窗口，无需手动刷新列表
 """
 
@@ -43,21 +43,30 @@ if getattr(sys, "frozen", False):
 else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
-CONFIG_FILE = os.path.join(APP_DIR, "eve_screenshot_config.json")
+# 配置保存在用户目录下，exe 放哪都能读到同一份设置
+CONFIG_DIR = os.path.join(os.environ.get("APPDATA") or APP_DIR,
+                          "EVE-Screenshot")
+CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
+# 旧版本把配置放在 exe 旁边，首次启动自动迁移
+LEGACY_CONFIG_FILE = os.path.join(APP_DIR, "eve_screenshot_config.json")
 
 
 def load_config():
     """读取上次的界面配置，文件缺失/损坏时返回空 dict。"""
-    try:
-        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-            cfg = json.load(f)
-            return cfg if isinstance(cfg, dict) else {}
-    except Exception:
-        return {}
+    for path in (CONFIG_FILE, LEGACY_CONFIG_FILE):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                if isinstance(cfg, dict):
+                    return cfg
+        except Exception:
+            continue
+    return {}
 
 
 def save_config(cfg):
     try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
     except Exception:
@@ -585,7 +594,8 @@ class App:
                  font=(FONT, 9)).grid(row=0, column=0, sticky="w", pady=6)
         row1 = tk.Frame(param, bg=C_BG)
         row1.grid(row=0, column=1, sticky="w")
-        self.var_interval = tk.StringVar(value="60")
+        self.var_interval = tk.StringVar(
+            value=str(self.cfg.get("interval") or "60"))
         tk.Entry(row1, textvariable=self.var_interval, width=8, bg=C_CARD,
                  fg=C_TEXT, insertbackground=C_ACCENT, relief="flat",
                  font=(FONT, 10), highlightthickness=1,
@@ -612,11 +622,14 @@ class App:
                  font=(FONT, 9)).grid(row=2, column=0, sticky="w", pady=6)
         row3 = tk.Frame(param, bg=C_BG)
         row3.grid(row=2, column=1, sticky="w")
-        self.var_fmt = tk.StringVar(value="PNG")
+        self.var_fmt = tk.StringVar(
+            value=self.cfg.get("fmt") if self.cfg.get("fmt") in ("PNG", "JPEG")
+            else "PNG")
         cb = ttk.Combobox(row3, textvariable=self.var_fmt, values=["PNG", "JPEG"],
                           state="readonly", width=8, font=(FONT, 9))
         cb.pack(side="left")
-        self.var_client_only = tk.BooleanVar(value=True)
+        self.var_client_only = tk.BooleanVar(
+            value=bool(self.cfg.get("client_only", True)))
         tk.Checkbutton(row3, text="只截游戏画面（去掉标题栏）",
                        variable=self.var_client_only, bg=C_BG, fg=C_TEXT,
                        activebackground=C_BG, activeforeground=C_ACCENT,
@@ -627,7 +640,9 @@ class App:
                  font=(FONT, 9)).grid(row=3, column=0, sticky="w", pady=6)
         row4 = tk.Frame(param, bg=C_BG)
         row4.grid(row=3, column=1, sticky="w")
-        self.var_clean_mode = tk.StringVar(value=CLEAN_MODES[0])
+        self.var_clean_mode = tk.StringVar(
+            value=self.cfg.get("clean_mode")
+            if self.cfg.get("clean_mode") in CLEAN_MODES else CLEAN_MODES[0])
         cb2 = ttk.Combobox(row4, textvariable=self.var_clean_mode,
                            values=CLEAN_MODES, state="readonly",
                            width=13, font=(FONT, 9))
@@ -643,7 +658,11 @@ class App:
                                   highlightcolor=C_ACCENT)
         self.lbl_clean_unit = tk.Label(row4, text="", bg=C_BG, fg=C_MUTED,
                                        font=(FONT, 9))
-        self._clean_defaults = {"hours": "24", "gb": "5"}   # 记住各方式上次填的值
+        # 记住各方式上次填的值（随配置持久化）
+        self._clean_defaults = {
+            "hours": str(self.cfg.get("clean_hours") or "24"),
+            "gb": str(self.cfg.get("clean_gb") or "5"),
+        }
         self._on_clean_mode()
 
         # ---- 按钮 ----
@@ -793,7 +812,19 @@ class App:
             self._save_cfg()
 
     def _save_cfg(self):
-        self.cfg["outdir"] = self.var_outdir.get().strip()
+        # 当前正在编辑的清理数值先记回对应方式
+        prev = getattr(self, "_clean_prev", None)
+        if prev:
+            self._clean_defaults[prev] = self.var_clean_value.get()
+        self.cfg.update({
+            "outdir": self.var_outdir.get().strip(),
+            "interval": self.var_interval.get().strip(),
+            "fmt": self.var_fmt.get(),
+            "client_only": bool(self.var_client_only.get()),
+            "clean_mode": self.var_clean_mode.get(),
+            "clean_hours": self._clean_defaults.get("hours", "24"),
+            "clean_gb": self._clean_defaults.get("gb", "5"),
+        })
         save_config(self.cfg)
 
     def _targets(self):
@@ -883,6 +914,7 @@ class App:
             text="小时（超时自动删除）" if key == "hours"
             else "GB（每角色文件夹上限，超出删最旧）")
         self.lbl_clean_unit.pack(side="left")
+        self._save_cfg()
 
     def _cleanup_params(self):
         """解析清理参数（二选一），非法输入弹窗并返回 (None, None)。"""
