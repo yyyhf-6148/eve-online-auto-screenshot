@@ -30,6 +30,144 @@ from tkinter import ttk, filedialog, messagebox
 from PIL import Image, ImageStat
 
 # --------------------------------------------------------------------------
+# 界面语言：默认英文，用户选择会写入配置文件
+# --------------------------------------------------------------------------
+TRANSLATIONS = {
+    "en": {
+        "app_name": "EVE Auto Screenshot",
+        "window_title": "EVE Client Auto Screenshot",
+        "background_capture": "Background capture supported",
+        "language": "Language",
+        "clients": "Clients",
+        "clients_count": "Clients: {count}",
+        "refresh_list": "Refresh",
+        "select_none": "Select none",
+        "select_all": "Select all",
+        "capture_interval": "Capture interval",
+        "seconds": "seconds",
+        "save_directory": "Save directory",
+        "browse": "Browse",
+        "image_format": "Image format",
+        "client_only": "Capture game area only (remove title bar)",
+        "auto_cleanup": "Auto cleanup",
+        "clean_none": "Disabled",
+        "clean_hours": "By age (hours)",
+        "clean_gb": "By size (GB)",
+        "start": "Start auto capture",
+        "stop": "Stop",
+        "capture_once": "Capture once",
+        "ready": "Ready",
+        "no_clients": "No EVE client windows found\n(Make sure the game is running, not just the launcher)",
+        "minimized": "Minimized",
+        "status_running": "Running · {selected} selected · {count} captured · every {interval:g} seconds",
+        "status_selected": "{count} client(s) selected",
+        "select_save_directory": "Select screenshot save directory",
+        "client_not_running": "{name}: client is not running; skipped",
+        "stopping": "Stop in progress. Please wait before starting again.",
+        "select_one": "Select at least one client.",
+        "interval_number": "Enter a numeric capture interval in seconds.",
+        "interval_min": "Capture interval must be at least 1 second.",
+        "mkdir_failed": "Unable to create save directory:\n{error}",
+        "start_log": "Started: {count} client(s), every {interval:g} seconds",
+        "saved_to": "Save directory: {path}",
+        "keep_recent": "Keep last {hours:g} hours",
+        "per_character_limit": "{size:g} GB per character",
+        "auto_cleanup_log": "Auto cleanup: {rules}",
+        "clean_number": "Auto cleanup value must be numeric.",
+        "clean_positive": "Auto cleanup value must be greater than 0.",
+        "unit_hours": "hours (older images are deleted automatically)",
+        "unit_gb": "GB per character (oldest images are deleted first)",
+        "stopped": "Stopped",
+        "manual_capture": "Manual capture",
+        "window_closed": "Window closed",
+        "window_position": "Unable to read window position",
+        "window_size": "Invalid window size (window may be minimized)",
+        "printwindow_failed": "PrintWindow failed",
+        "getdibits_failed": "GetDIBits failed",
+        "cleanup_failed": "Cleanup failed for {name}: {error}",
+        "engine_error": "Engine error: {error}",
+        "window_reconnected": "{name}: window reconnected (game restarted)",
+        "window_closed_skip": "{name}: window closed; skipped",
+        "warning_minimized": "Window minimized; image may be black",
+        "warning_blank": "Image appears blank",
+        "cleanup_log": "{name}: deleted {count} image(s), freed {size:.1f} MB",
+    },
+    "zh": {
+        "app_name": "EVE 自动截图",
+        "window_title": "EVE 客户端自动截图",
+        "background_capture": "后台窗口可截",
+        "language": "语言",
+        "clients": "客户端",
+        "clients_count": "客户端：{count} 个",
+        "refresh_list": "刷新列表",
+        "select_none": "全不选",
+        "select_all": "全选",
+        "capture_interval": "截图间隔",
+        "seconds": "秒",
+        "save_directory": "保存目录",
+        "browse": "浏览",
+        "image_format": "图片格式",
+        "client_only": "只截游戏画面（去掉标题栏）",
+        "auto_cleanup": "自动清理",
+        "clean_none": "不清理",
+        "clean_hours": "按时间（小时）",
+        "clean_gb": "按容量（GB）",
+        "start": "开始自动截图",
+        "stop": "停止",
+        "capture_once": "立即截一次",
+        "ready": "就绪",
+        "no_clients": "未找到 EVE 客户端窗口\n（请确认游戏已启动，不是仅打开启动器）",
+        "minimized": "已最小化",
+        "status_running": "运行中 · 已勾选 {selected} 个 · 已截图 {count} 张 · 间隔 {interval:g} 秒",
+        "status_selected": "已勾选 {count} 个客户端",
+        "select_save_directory": "选择截图保存目录",
+        "client_not_running": "{name}：客户端未运行，已跳过",
+        "stopping": "正在停止中，请稍候再开始。",
+        "select_one": "请至少勾选一个客户端。",
+        "interval_number": "截图间隔请填数字（秒）。",
+        "interval_min": "截图间隔不能小于 1 秒。",
+        "mkdir_failed": "无法创建保存目录：\n{error}",
+        "start_log": "开始：{count} 个客户端，每 {interval:g} 秒一次",
+        "saved_to": "保存到 {path}",
+        "keep_recent": "保留最近 {hours:g} 小时",
+        "per_character_limit": "每角色上限 {size:g} GB",
+        "auto_cleanup_log": "自动清理：{rules}",
+        "clean_number": "自动清理数值请填数字。",
+        "clean_positive": "自动清理数值必须大于 0。",
+        "unit_hours": "小时（超时自动删除）",
+        "unit_gb": "GB（每角色文件夹上限，超出删最旧）",
+        "stopped": "已停止",
+        "manual_capture": "手动截图一次",
+        "window_closed": "窗口已关闭",
+        "window_position": "无法读取窗口位置",
+        "window_size": "窗口尺寸无效（可能已最小化）",
+        "printwindow_failed": "PrintWindow 失败",
+        "getdibits_failed": "GetDIBits 失败",
+        "cleanup_failed": "清理失败 {name}：{error}",
+        "engine_error": "引擎异常：{error}",
+        "window_reconnected": "{name}：窗口已重连（游戏重开）",
+        "window_closed_skip": "{name}：窗口已关闭，跳过",
+        "warning_minimized": "窗口最小化，画面可能为黑屏",
+        "warning_blank": "画面疑似空白",
+        "cleanup_log": "{name}：清理 {count} 张，释放 {size:.1f} MB",
+    },
+}
+CURRENT_LANGUAGE = "en"
+
+
+def tr(key, **kwargs):
+    """按当前语言返回文本；未知语言或键回退到英文。"""
+    text = TRANSLATIONS.get(CURRENT_LANGUAGE, TRANSLATIONS["en"]).get(
+        key, TRANSLATIONS["en"].get(key, key))
+    return text.format(**kwargs) if kwargs else text
+
+
+def set_language(language):
+    global CURRENT_LANGUAGE
+    CURRENT_LANGUAGE = language if language in TRANSLATIONS else "en"
+
+
+# --------------------------------------------------------------------------
 # 常量
 # --------------------------------------------------------------------------
 WINDOW_CLASS = "trinityWindow"           # EVE 客户端真实窗口类名
@@ -37,7 +175,7 @@ TITLE_RE = re.compile(r"^EVE\s+-\s*(.+)$")
 
 PW_RENDERFULLCONTENT = 0x00000002        # 让 DirectX 窗口也能被 PrintWindow 抓取
 
-APP_NAME = "EVE 自动截图"
+APP_NAME = "EVE Auto Screenshot"
 if getattr(sys, "frozen", False):
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
 else:
@@ -184,14 +322,14 @@ def window_rect(hwnd):
 def capture_window(hwnd, client_only=True):
     """抓取窗口位图，返回 PIL.Image。窗口在后台也能抓到画面。"""
     if not user32.IsWindow(hwnd):
-        raise RuntimeError("窗口已关闭")
+        raise RuntimeError(tr("window_closed"))
 
     wr = window_rect(hwnd)
     if wr is None:
-        raise RuntimeError("无法读取窗口位置")
+        raise RuntimeError(tr("window_position"))
     w, h = wr.right - wr.left, wr.bottom - wr.top
     if w <= 0 or h <= 0:
-        raise RuntimeError("窗口尺寸无效（可能已最小化）")
+        raise RuntimeError(tr("window_size"))
 
     hdc_screen = user32.GetDC(0)
     hdc_mem = gdi32.CreateCompatibleDC(hdc_screen)
@@ -199,7 +337,7 @@ def capture_window(hwnd, client_only=True):
     old = gdi32.SelectObject(hdc_mem, hbmp)
     try:
         if not user32.PrintWindow(hwnd, hdc_mem, PW_RENDERFULLCONTENT):
-            raise RuntimeError("PrintWindow 失败")
+            raise RuntimeError(tr("printwindow_failed"))
 
         bi = BITMAPINFO()
         bi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
@@ -211,7 +349,7 @@ def capture_window(hwnd, client_only=True):
 
         buf = ctypes.create_string_buffer(w * h * 4)
         if gdi32.GetDIBits(hdc_mem, hbmp, 0, h, buf, ctypes.byref(bi), 0) == 0:
-            raise RuntimeError("GetDIBits 失败")
+            raise RuntimeError(tr("getdibits_failed"))
         img = Image.frombuffer("RGB", (w, h), buf, "raw", "BGRX", 0, 1).copy()
     finally:
         gdi32.SelectObject(hdc_mem, old)
@@ -270,8 +408,16 @@ def make_app_icon(size=256):
 
 IMG_EXTS = (".png", ".jpg", ".jpeg")
 
-# 自动清理方式（二选一）
-CLEAN_MODES = ["不清理", "按时间（小时）", "按容量（GB）"]
+# 自动清理方式（二选一），配置中保存稳定的键而非界面语言文本
+CLEAN_MODE_KEYS = ("none", "hours", "gb")
+LEGACY_CLEAN_MODES = {
+    "不清理": "none",
+    "按时间（小时）": "hours",
+    "按容量（GB）": "gb",
+    "Disabled": "none",
+    "By age (hours)": "hours",
+    "By size (GB)": "gb",
+}
 
 
 def cleanup_folder(folder, keep_hours=0.0, max_gb=0.0, log_cb=None):
@@ -328,7 +474,8 @@ def cleanup_folder(folder, keep_hours=0.0, max_gb=0.0, log_cb=None):
             freed += sz
         except OSError as e:
             if log_cb:
-                log_cb(f"✗ 清理失败 {os.path.basename(p)}：{e}", "err")
+                log_cb("✗ " + tr("cleanup_failed",
+                                  name=os.path.basename(p), error=e), "err")
     return deleted, freed
 
 
@@ -387,7 +534,7 @@ class ShotEngine:
                 if self._stop.wait(wait):
                     break
         except Exception as e:
-            self._log(f"✗ 引擎异常：{e}", "err")
+            self._log("✗ " + tr("engine_error", error=e), "err")
         finally:
             self._done()
 
@@ -403,9 +550,9 @@ class ShotEngine:
                         if new:
                             self.targets[i] = (new, name)
                             hwnd = new
-                            self._log(f"↻ {name}：窗口已重连（游戏重开）", "ok")
+                            self._log("↻ " + tr("window_reconnected", name=name), "ok")
                         else:
-                            self._log(f"✗ {name}：窗口已关闭，跳过", "err")
+                            self._log("✗ " + tr("window_closed_skip", name=name), "err")
                             continue
                     # 标题可能随角色切换变化，以当前标题为准
                     n = user32.GetWindowTextLengthW(hwnd)
@@ -436,9 +583,9 @@ class ShotEngine:
                     size_kb = os.path.getsize(path) // 1024
                     warn = ""
                     if minimized:
-                        warn = " ⚠窗口最小化，画面可能为黑屏"
+                        warn = " ⚠" + tr("warning_minimized")
                     elif looks_blank(img):
-                        warn = " ⚠画面疑似空白"
+                        warn = " ⚠" + tr("warning_blank")
                     self._log(f"✓ {cur}  {img.width}x{img.height}  {size_kb} KB{warn}",
                               "warn" if warn else "ok")
                 except Exception as e:
@@ -461,8 +608,8 @@ class ShotEngine:
                                       log_cb=self._log)
             if n:
                 name = os.path.basename(folder)
-                self._log(f"− {name}：清理 {n} 张，"
-                          f"释放 {freed / (1024 ** 2):.1f} MB", "warn")
+                self._log("− " + tr("cleanup_log", name=name, count=n,
+                                      size=freed / (1024 ** 2)), "warn")
 
 
 # --------------------------------------------------------------------------
@@ -472,12 +619,13 @@ class App:
     def __init__(self, root):
         self.root = root
         self.cfg = load_config()
+        set_language(self.cfg.get("language", "en"))
         self.logq = queue.Queue()
         self.clients = []           # dict: hwnd, name, var, size
         self.checked = set()        # 记住勾选状态
         self.engine = ShotEngine(self.push_log, self.on_engine_done)
 
-        root.title(APP_NAME)
+        root.title(tr("app_name"))
         root.configure(bg=C_BG)
         root.geometry("660x760")
         root.minsize(600, 640)
@@ -542,27 +690,39 @@ class App:
         outer = tk.Frame(self.root, bg=C_BG)
         outer.pack(fill="both", expand=True, padx=16, pady=14)
 
-        # 标题
+        # 标题与语言切换
         head = tk.Frame(outer, bg=C_BG)
         head.pack(fill="x")
-        tk.Label(head, text="EVE 客户端自动截图", bg=C_BG, fg=C_TEXT,
-                 font=(FONT, 15, "bold")).pack(side="left")
-        tk.Label(head, text="后台窗口可截", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).pack(side="left", padx=(10, 0), pady=(6, 0))
+        self.lbl_title = tk.Label(head, text=tr("window_title"), bg=C_BG, fg=C_TEXT,
+                                  font=(FONT, 15, "bold"))
+        self.lbl_title.pack(side="left")
+        self.lbl_subtitle = tk.Label(head, text=tr("background_capture"),
+                                     bg=C_BG, fg=C_MUTED, font=(FONT, 9))
+        self.lbl_subtitle.pack(side="left", padx=(10, 0), pady=(6, 0))
+        self.var_language = tk.StringVar(
+            value="中文" if CURRENT_LANGUAGE == "zh" else "English")
+        self.cb_language = ttk.Combobox(
+            head, textvariable=self.var_language, values=["English", "中文"],
+            state="readonly", width=9, font=(FONT, 9))
+        self.cb_language.pack(side="right")
+        self.cb_language.bind("<<ComboboxSelected>>", self._on_language)
+        self.lbl_language = tk.Label(head, text=tr("language"), bg=C_BG,
+                                     fg=C_MUTED, font=(FONT, 9))
+        self.lbl_language.pack(side="right", padx=(0, 6))
 
         # ---- 客户端列表 ----
         bar = tk.Frame(outer, bg=C_BG)
         bar.pack(fill="x", pady=(14, 6))
-        self.lbl_count = tk.Label(bar, text="客户端", bg=C_BG, fg=C_MUTED,
+        self.lbl_count = tk.Label(bar, text=tr("clients"), bg=C_BG, fg=C_MUTED,
                                   font=(FONT, 9))
         self.lbl_count.pack(side="left")
-        self.btn_refresh = self._btn(bar, "刷新列表", self.refresh_clients,
+        self.btn_refresh = self._btn(bar, tr("refresh_list"), self.refresh_clients,
                                      bg=C_CARD, fg=C_TEXT, small=True)
         self.btn_refresh.pack(side="right")
-        self.btn_none = self._btn(bar, "全不选", lambda: self.set_all(False),
+        self.btn_none = self._btn(bar, tr("select_none"), lambda: self.set_all(False),
                                   bg=C_CARD, fg=C_TEXT, small=True)
         self.btn_none.pack(side="right", padx=(0, 6))
-        self.btn_all = self._btn(bar, "全选", lambda: self.set_all(True),
+        self.btn_all = self._btn(bar, tr("select_all"), lambda: self.set_all(True),
                                  bg=C_CARD, fg=C_TEXT, small=True)
         self.btn_all.pack(side="right", padx=(0, 6))
 
@@ -590,8 +750,9 @@ class App:
         param.pack(fill="x", pady=(16, 0))
         param.columnconfigure(1, weight=1)
 
-        tk.Label(param, text="截图间隔", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).grid(row=0, column=0, sticky="w", pady=6)
+        self.lbl_interval = tk.Label(param, text=tr("capture_interval"), bg=C_BG,
+                                     fg=C_MUTED, font=(FONT, 9))
+        self.lbl_interval.grid(row=0, column=0, sticky="w", pady=6)
         row1 = tk.Frame(param, bg=C_BG)
         row1.grid(row=0, column=1, sticky="w")
         self.var_interval = tk.StringVar(
@@ -601,10 +762,13 @@ class App:
                  font=(FONT, 10), highlightthickness=1,
                  highlightbackground=C_BORDER,
                  highlightcolor=C_ACCENT).pack(side="left", ipady=3, padx=(0, 6))
-        tk.Label(row1, text="秒", bg=C_BG, fg=C_MUTED, font=(FONT, 9)).pack(side="left")
+        self.lbl_seconds = tk.Label(row1, text=tr("seconds"), bg=C_BG,
+                                    fg=C_MUTED, font=(FONT, 9))
+        self.lbl_seconds.pack(side="left")
 
-        tk.Label(param, text="保存目录", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).grid(row=1, column=0, sticky="w", pady=6)
+        self.lbl_outdir = tk.Label(param, text=tr("save_directory"), bg=C_BG,
+                                   fg=C_MUTED, font=(FONT, 9))
+        self.lbl_outdir.grid(row=1, column=0, sticky="w", pady=6)
         row2 = tk.Frame(param, bg=C_BG)
         row2.grid(row=1, column=1, sticky="ew")
         row2.columnconfigure(0, weight=1)
@@ -615,11 +779,13 @@ class App:
                  highlightthickness=1, highlightbackground=C_BORDER,
                  highlightcolor=C_ACCENT).grid(row=0, column=0, sticky="ew",
                                                ipady=4)
-        self._btn(row2, "浏览", self.pick_dir, bg=C_CARD, fg=C_TEXT,
-                  small=True).grid(row=0, column=1, padx=(6, 0))
+        self.btn_browse = self._btn(row2, tr("browse"), self.pick_dir,
+                                    bg=C_CARD, fg=C_TEXT, small=True)
+        self.btn_browse.grid(row=0, column=1, padx=(6, 0))
 
-        tk.Label(param, text="图片格式", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).grid(row=2, column=0, sticky="w", pady=6)
+        self.lbl_format = tk.Label(param, text=tr("image_format"), bg=C_BG,
+                                   fg=C_MUTED, font=(FONT, 9))
+        self.lbl_format.grid(row=2, column=0, sticky="w", pady=6)
         row3 = tk.Frame(param, bg=C_BG)
         row3.grid(row=2, column=1, sticky="w")
         self.var_fmt = tk.StringVar(
@@ -630,24 +796,29 @@ class App:
         cb.pack(side="left")
         self.var_client_only = tk.BooleanVar(
             value=bool(self.cfg.get("client_only", True)))
-        tk.Checkbutton(row3, text="只截游戏画面（去掉标题栏）",
-                       variable=self.var_client_only, bg=C_BG, fg=C_TEXT,
-                       activebackground=C_BG, activeforeground=C_ACCENT,
-                       selectcolor=C_CARD, font=(FONT, 9), bd=0,
-                       highlightthickness=0).pack(side="left", padx=(16, 0))
+        self.chk_client_only = tk.Checkbutton(
+            row3, text=tr("client_only"), variable=self.var_client_only,
+            bg=C_BG, fg=C_TEXT, activebackground=C_BG,
+            activeforeground=C_ACCENT, selectcolor=C_CARD, font=(FONT, 9),
+            bd=0, highlightthickness=0)
+        self.chk_client_only.pack(side="left", padx=(16, 0))
 
-        tk.Label(param, text="自动清理", bg=C_BG, fg=C_MUTED,
-                 font=(FONT, 9)).grid(row=3, column=0, sticky="w", pady=6)
+        self.lbl_clean = tk.Label(param, text=tr("auto_cleanup"), bg=C_BG,
+                                  fg=C_MUTED, font=(FONT, 9))
+        self.lbl_clean.grid(row=3, column=0, sticky="w", pady=6)
         row4 = tk.Frame(param, bg=C_BG)
         row4.grid(row=3, column=1, sticky="w")
-        self.var_clean_mode = tk.StringVar(
-            value=self.cfg.get("clean_mode")
-            if self.cfg.get("clean_mode") in CLEAN_MODES else CLEAN_MODES[0])
-        cb2 = ttk.Combobox(row4, textvariable=self.var_clean_mode,
-                           values=CLEAN_MODES, state="readonly",
-                           width=13, font=(FONT, 9))
-        cb2.pack(side="left")
-        cb2.bind("<<ComboboxSelected>>", self._on_clean_mode)
+        saved_clean_mode = self.cfg.get("clean_mode", "none")
+        self._clean_mode = LEGACY_CLEAN_MODES.get(saved_clean_mode, saved_clean_mode)
+        if self._clean_mode not in CLEAN_MODE_KEYS:
+            self._clean_mode = "none"
+        self.var_clean_mode = tk.StringVar(value=tr("clean_" + self._clean_mode))
+        self.cb_clean = ttk.Combobox(
+            row4, textvariable=self.var_clean_mode,
+            values=[tr("clean_" + key) for key in CLEAN_MODE_KEYS],
+            state="readonly", width=20, font=(FONT, 9))
+        self.cb_clean.pack(side="left")
+        self.cb_clean.bind("<<ComboboxSelected>>", self._on_clean_mode)
         self.var_clean_value = tk.StringVar(value="24")
         self.ent_clean = tk.Entry(row4, textvariable=self.var_clean_value,
                                   width=6, bg=C_CARD, fg=C_TEXT,
@@ -668,19 +839,19 @@ class App:
         # ---- 按钮 ----
         btns = tk.Frame(outer, bg=C_BG)
         btns.pack(fill="x", pady=(16, 0))
-        self.btn_start = self._btn(btns, "开始自动截图", self.on_start,
+        self.btn_start = self._btn(btns, tr("start"), self.on_start,
                                    bg=C_START, fg="#ecfeff", bold=True, wide=True)
         self.btn_start.pack(side="left", fill="x", expand=True, ipady=8)
-        self.btn_stop = self._btn(btns, "停止", self.on_stop,
+        self.btn_stop = self._btn(btns, tr("stop"), self.on_stop,
                                   bg=C_STOP, fg="#ffe4e6", wide=True)
         self.btn_stop.pack(side="left", padx=(8, 0), ipady=8, fill="x",
                            expand=True)
-        self.btn_shot = self._btn(btns, "立即截一次", self.on_shot_once,
+        self.btn_shot = self._btn(btns, tr("capture_once"), self.on_shot_once,
                                   bg=C_CARD, fg=C_TEXT)
         self.btn_shot.configure(padx=18)
         self.btn_shot.pack(side="left", padx=(8, 0), ipady=8)
 
-        self.lbl_status = tk.Label(outer, text="就绪", bg=C_BG, fg=C_MUTED,
+        self.lbl_status = tk.Label(outer, text=tr("ready"), bg=C_BG, fg=C_MUTED,
                                    font=(FONT, 9), anchor="w")
         self.lbl_status.pack(fill="x", pady=(10, 0))
 
@@ -699,6 +870,43 @@ class App:
         self.log.tag_config("err", foreground=C_ERR)
         self.log.tag_config("warn", foreground=C_WARN)
         self.log.tag_config("info", foreground=C_MUTED)
+
+    def _on_language(self, event=None):
+        language = "zh" if self.var_language.get() == "中文" else "en"
+        if language == CURRENT_LANGUAGE:
+            return
+        set_language(language)
+        self.cfg["language"] = language
+        self._save_cfg()
+        self._retranslate_ui()
+
+    def _retranslate_ui(self):
+        """原地切换界面语言，保留输入、日志、勾选状态和后台任务。"""
+        self.root.title(tr("app_name"))
+        self.lbl_title.configure(text=tr("window_title"))
+        self.lbl_subtitle.configure(text=tr("background_capture"))
+        self.lbl_language.configure(text=tr("language"))
+        self.cb_language.configure(values=["English", "中文"])
+        self.var_language.set("中文" if CURRENT_LANGUAGE == "zh" else "English")
+        self.btn_refresh.configure(text=tr("refresh_list"))
+        self.btn_none.configure(text=tr("select_none"))
+        self.btn_all.configure(text=tr("select_all"))
+        self.lbl_interval.configure(text=tr("capture_interval"))
+        self.lbl_seconds.configure(text=tr("seconds"))
+        self.lbl_outdir.configure(text=tr("save_directory"))
+        self.btn_browse.configure(text=tr("browse"))
+        self.lbl_format.configure(text=tr("image_format"))
+        self.chk_client_only.configure(text=tr("client_only"))
+        self.lbl_clean.configure(text=tr("auto_cleanup"))
+        self.cb_clean.configure(
+            values=[tr("clean_" + key) for key in CLEAN_MODE_KEYS])
+        self.var_clean_mode.set(tr("clean_" + self._clean_mode))
+        self._on_clean_mode()
+        self.btn_start.configure(text=tr("start"))
+        self.btn_stop.configure(text=tr("stop"))
+        self.btn_shot.configure(text=tr("capture_once"))
+        self.refresh_clients()
+        self._sync_checked()
 
     def _scrollbar(self, parent, cmd):
         return ttk.Scrollbar(parent, orient="vertical", command=cmd,
@@ -750,11 +958,10 @@ class App:
         self.clients = []
 
         if not wins:
-            tk.Label(self.inner, text="未找到 EVE 客户端窗口\n（请确认游戏已启动，"
-                                      "不是仅打开启动器）",
+            tk.Label(self.inner, text=tr("no_clients"),
                      bg=C_CARD, fg=C_MUTED, font=(FONT, 9),
                      justify="left").pack(anchor="w", padx=14, pady=14)
-            self.lbl_count.configure(text="客户端  0 个")
+            self.lbl_count.configure(text=tr("clients_count", count=0))
             self.checked = set()
             self._fit_list()
             return
@@ -765,7 +972,7 @@ class App:
                 var.set(False)
             r = window_rect(hwnd)
             size = f"{r.right - r.left} × {r.bottom - r.top}" if r else "—"
-            mini = "  已最小化" if user32.IsIconic(hwnd) else ""
+            mini = "  " + tr("minimized") if user32.IsIconic(hwnd) else ""
 
             row = tk.Frame(self.inner, bg=C_CARD)
             row.pack(fill="x", padx=6, pady=1)
@@ -784,7 +991,7 @@ class App:
             self.clients.append({"hwnd": hwnd, "name": name, "var": var})
 
         self._sync_checked()
-        self.lbl_count.configure(text=f"客户端  {len(wins)} 个")
+        self.lbl_count.configure(text=tr("clients_count", count=len(wins)))
         self._fit_list()
 
     def _sync_checked(self):
@@ -792,11 +999,11 @@ class App:
         n = len(self.checked)
         if self.engine.running:
             self.lbl_status.configure(
-                text=f"运行中 · 已勾选 {n} 个 · 已截图 {self.engine.count} 张 · "
-                     f"间隔 {self.engine.interval:g} 秒",
+                text=tr("status_running", selected=n, count=self.engine.count,
+                        interval=self.engine.interval),
                 fg=C_ACCENT)
         else:
-            self.lbl_status.configure(text=f"已勾选 {n} 个客户端", fg=C_MUTED)
+            self.lbl_status.configure(text=tr("status_selected", count=n), fg=C_MUTED)
 
     def set_all(self, val):
         for c in self.clients:
@@ -806,7 +1013,7 @@ class App:
     # ---------- 操作 ----------
     def pick_dir(self):
         d = filedialog.askdirectory(initialdir=self.var_outdir.get() or APP_DIR,
-                                    title="选择截图保存目录")
+                                    title=tr("select_save_directory"))
         if d:
             self.var_outdir.set(d)
             self._save_cfg()
@@ -817,11 +1024,12 @@ class App:
         if prev:
             self._clean_defaults[prev] = self.var_clean_value.get()
         self.cfg.update({
+            "language": CURRENT_LANGUAGE,
             "outdir": self.var_outdir.get().strip(),
             "interval": self.var_interval.get().strip(),
             "fmt": self.var_fmt.get(),
             "client_only": bool(self.var_client_only.get()),
-            "clean_mode": self.var_clean_mode.get(),
+            "clean_mode": self._clean_mode_key(),
             "clean_hours": self._clean_defaults.get("hours", "24"),
             "clean_gb": self._clean_defaults.get("gb", "5"),
         })
@@ -839,7 +1047,8 @@ class App:
                     c["hwnd"] = new
                     remapped = True
                 else:
-                    self.push_log(f"✗ {c['name']}：客户端未运行，已跳过", "err")
+                    self.push_log("✗ " + tr("client_not_running", name=c["name"]),
+                                  "err")
                     continue
             yield c["hwnd"], c["name"]
         if remapped:
@@ -847,19 +1056,19 @@ class App:
 
     def on_start(self):
         if self.engine.running:
-            messagebox.showinfo(APP_NAME, "正在停止中，请稍候再开始。")
+            messagebox.showinfo(tr("app_name"), tr("stopping"))
             return
         targets = list(self._targets())
         if not targets:
-            messagebox.showwarning(APP_NAME, "请至少勾选一个客户端。")
+            messagebox.showwarning(tr("app_name"), tr("select_one"))
             return
         try:
             iv = float(self.var_interval.get().strip())
         except ValueError:
-            messagebox.showwarning(APP_NAME, "截图间隔请填数字（秒）。")
+            messagebox.showwarning(tr("app_name"), tr("interval_number"))
             return
         if iv < 1:
-            messagebox.showwarning(APP_NAME, "截图间隔不能小于 1 秒。")
+            messagebox.showwarning(tr("app_name"), tr("interval_min"))
             return
         keep_hours, max_gb = self._cleanup_params()
         if keep_hours is None:
@@ -868,7 +1077,7 @@ class App:
         try:
             os.makedirs(outdir, exist_ok=True)
         except Exception as e:
-            messagebox.showerror(APP_NAME, f"无法创建保存目录：\n{e}")
+            messagebox.showerror(tr("app_name"), tr("mkdir_failed", error=e))
             return
 
         self.var_outdir.set(outdir)
@@ -877,57 +1086,59 @@ class App:
         self.engine.start(targets, iv, outdir, self.var_fmt.get(),
                           self.var_client_only.get(),
                           keep_hours=keep_hours, max_gb=max_gb)
-        self.push_log(f"▶ 开始：{len(targets)} 个客户端，每 {iv:g} 秒一次", "ok")
-        self.push_log(f"  保存到 {outdir}", "info")
+        self.push_log("▶ " + tr("start_log", count=len(targets), interval=iv), "ok")
+        self.push_log("  " + tr("saved_to", path=outdir), "info")
         rules = []
         if keep_hours > 0:
-            rules.append(f"保留最近 {keep_hours:g} 小时")
+            rules.append(tr("keep_recent", hours=keep_hours))
         if max_gb > 0:
-            rules.append(f"每角色上限 {max_gb:g} GB")
+            rules.append(tr("per_character_limit", size=max_gb))
         if rules:
-            self.push_log(f"  自动清理：{'，'.join(rules)}", "info")
+            separator = "，" if CURRENT_LANGUAGE == "zh" else ", "
+            self.push_log("  " + tr("auto_cleanup_log", rules=separator.join(rules)),
+                          "info")
         self._sync_checked()
 
     def _clean_mode_key(self):
-        m = self.var_clean_mode.get()
-        if "时间" in m:
-            return "hours"
-        if "容量" in m:
-            return "gb"
-        return None
+        return self._clean_mode
 
     def _on_clean_mode(self, event=None):
         """切换清理方式：记住旧方式填的值，载入新方式上次的值。"""
+        selected = self.var_clean_mode.get()
+        for mode in CLEAN_MODE_KEYS:
+            if selected == tr("clean_" + mode):
+                self._clean_mode = mode
+                break
         prev = getattr(self, "_clean_prev", None)
         if prev:
             self._clean_defaults[prev] = self.var_clean_value.get()
         key = self._clean_mode_key()
-        self._clean_prev = key
-        if key is None:
+        self._clean_prev = None if key == "none" else key
+        if key == "none":
             self.ent_clean.pack_forget()
             self.lbl_clean_unit.pack_forget()
+            self._save_cfg()
             return
         self.var_clean_value.set(
             self._clean_defaults.get(key, "24" if key == "hours" else "5"))
         self.ent_clean.pack(side="left", ipady=3, padx=(8, 4))
         self.lbl_clean_unit.configure(
-            text="小时（超时自动删除）" if key == "hours"
-            else "GB（每角色文件夹上限，超出删最旧）")
+            text=tr("unit_hours" if key == "hours" else "unit_gb"))
         self.lbl_clean_unit.pack(side="left")
         self._save_cfg()
 
     def _cleanup_params(self):
         """解析清理参数（二选一），非法输入弹窗并返回 (None, None)。"""
         key = self._clean_mode_key()
-        if key is None:
+        if key == "none":
             return 0.0, 0.0
         try:
             v = float(self.var_clean_value.get().strip())
         except ValueError:
-            messagebox.showwarning(APP_NAME, "自动清理数值请填数字。")
+            messagebox.showwarning(tr("app_name"), tr("clean_number"))
             return None, None
         if v <= 0:
-            messagebox.showwarning(APP_NAME, "自动清理数值必须大于 0。")
+            messagebox.showwarning(tr("app_name"), tr("clean_positive"))
             return None, None
         return (v, 0.0) if key == "hours" else (0.0, v)
 
@@ -935,15 +1146,15 @@ class App:
         if not self.engine.running:
             return
         self.engine.stop()
-        self.push_log("■ 已停止", "warn")
+        self.push_log("■ " + tr("stopped"), "warn")
         self.btn_start.configure(state="normal", bg=C_START)
-        self.lbl_status.configure(text="已停止", fg=C_MUTED)
+        self.lbl_status.configure(text=tr("stopped"), fg=C_MUTED)
 
     def on_shot_once(self):
         if not self.engine.running:
             targets = list(self._targets())
             if not targets:
-                messagebox.showwarning(APP_NAME, "请至少勾选一个客户端。")
+                messagebox.showwarning(tr("app_name"), tr("select_one"))
                 return
             self.engine.targets = targets
             self.engine.outdir = self.var_outdir.get().strip() or \
@@ -958,9 +1169,9 @@ class App:
             try:
                 os.makedirs(self.engine.outdir, exist_ok=True)
             except Exception as e:
-                messagebox.showerror(APP_NAME, f"无法创建保存目录：\n{e}")
+                messagebox.showerror(tr("app_name"), tr("mkdir_failed", error=e))
                 return
-        self.push_log("· 手动截图一次", "info")
+        self.push_log("· " + tr("manual_capture"), "info")
         self.engine.shoot_once_now()
 
     def on_engine_done(self):
@@ -971,7 +1182,7 @@ class App:
         self.btn_start.configure(state="normal", bg=C_START)
         self._sync_checked()
         if not self.engine.running:
-            self.lbl_status.configure(text="已停止", fg=C_MUTED)
+            self.lbl_status.configure(text=tr("stopped"), fg=C_MUTED)
 
     # ---------- 日志 ----------
     def push_log(self, msg, tag="info"):
